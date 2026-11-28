@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>서울 모임 지도</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 친구가 건네는 동네 안내도, 경쾌하지만 정확하게
+   IDEA: 흰 폼보드로 만든 서울 건축 모형 위에 색 핀을 꽂은 지도
+   PICTURE: 3D 서울 모형(실제 25개 구 경계를 돌출시킨 판·한강·장소 핀)이 첫 화면의 주인공
+   COLOUR and TYPE: 흰 바탕·모형 회색, 코랄(식당)·블루(파티룸)·옐로(놀거리) / Black Han Sans + IBM Plex Sans KR
+   LAYOUT: 상단 짧은 제목, 지도 왼쪽 크게 + 오른쪽 목록 패널, 600px 이하 세로 쌓기 */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#111215);--ink:light-dark(#16171a,#f1f1f2);--mute:light-dark(#62656c,#a2a5ad);
+--line:light-dark(#e4e2dc,#2a2c31);--card:light-dark(#ffffff,#18191d);--soft:light-dark(#f4f2ed,#1b1c20);
+--acc:#ff5b3a;--food:#ff5b3a;--bar:#9b5cff;--party:#3b6cff;--play:#e8a800}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 24px;padding:20px max(3vw,16px) 14px}
+h1{font:400 clamp(32px,4.4vw,48px)/1.05 "Black Han Sans",sans-serif;margin:0;letter-spacing:-.01em;text-wrap:balance}
+h1 em{font-style:normal;color:var(--acc)}
+.sub{margin:6px 0 0;color:var(--mute);max-width:60ch}
+.stats{display:flex;gap:18px;flex-wrap:wrap}
+.stats div{line-height:1.15}.stats b{display:block;font:400 28px/1 "Black Han Sans",sans-serif}.stats span{font-size:13px;color:var(--mute)}
+.app{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr);grid-template-rows:minmax(0,1fr);height:max(600px,calc(100vh - 112px));border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.mapwrap{position:relative;overflow:hidden;background:var(--soft);touch-action:none}
+.mapwrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
+.mapwrap canvas.drag{cursor:grabbing}.mapwrap canvas.hov{cursor:pointer}
+#labels{position:absolute;inset:0;pointer-events:none}
+.lb{position:absolute;left:0;top:0;transform:translate(-50%,-100%);font-size:13px;font-weight:600;white-space:nowrap;padding:2px 7px;border-radius:999px;background:color-mix(in srgb,var(--card) 82%,transparent);border:1px solid var(--line);transition:opacity .25s}
+.lb b{display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--rc,var(--mute));margin-right:5px;vertical-align:1px}
+.lb i{font-style:normal;color:var(--mute);font-weight:500;margin-left:3px}
+.lb.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}.lb.on i{color:inherit;opacity:.7}
+.lb.dim{opacity:.62}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:5px 9px;border-radius:8px;transform:translate(-50%,calc(-100% - 12px));opacity:0;transition:opacity .15s;white-space:nowrap}
+.legend .rg{flex-basis:100%;display:flex;align-items:center;gap:4px;color:var(--mute);font-size:12px}.legend .sq{display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--c);margin-left:4px}.legend .sq:first-child{margin-left:0}
+.legend{position:absolute;left:14px;bottom:14px;display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;background:color-mix(in srgb,var(--card) 88%,transparent);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);margin-right:5px;vertical-align:-1px}
+.mapbtns{position:absolute;right:14px;top:14px;display:flex;gap:8px}
+.btn{font:inherit;font-size:14px;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.btn:hover{border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.hint{position:absolute;left:14px;top:14px;font-size:13px;color:var(--mute);max-width:calc(100% - 140px)}
+.nogl{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--mute)}
+.panel{display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--line);background:var(--bg)}
+.ctrl{padding:16px;display:grid;gap:10px;border-bottom:1px solid var(--line)}
+.ctrl label{font-size:13px;color:var(--mute)}
+select,input{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%}
+.cats{display:flex;gap:6px;flex-wrap:wrap}
+.cat{font:inherit;font-size:14px;min-height:44px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.cat[aria-pressed=true]{background:var(--c);border-color:var(--c);color:#fff}
+.cat[aria-pressed=true] .dot{background:#fff}
+.sum{margin:0;padding:10px 16px;font-size:14px;color:var(--mute);border-bottom:1px solid var(--line)}
+.list{list-style:none;margin:0;padding:12px;overflow-y:auto;flex:1;display:grid;gap:10px;align-content:start}
+.card{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:12px 14px;border-left:5px solid var(--c);animation:up .35s ease both}
+.card.act{box-shadow:0 0 0 2px var(--c)}
+.hit{all:unset;display:block;cursor:pointer;width:100%}
+.hit:focus-visible{outline:3px solid var(--acc);outline-offset:4px;border-radius:6px}
+.meta{font-size:13px;color:var(--mute);display:flex;gap:8px;flex-wrap:wrap}
+.meta .k{color:var(--c);font-weight:600;filter:brightness(.85)}
+.card h3{margin:2px 0 4px;font-size:17px;line-height:1.3}
+.cap{display:inline-block;font-size:13px;font-weight:600;background:var(--soft);border-radius:6px;padding:2px 8px;margin:0 0 4px}
+.addr,.note{margin:2px 0;font-size:14px}.addr{color:var(--mute)}
+.links{display:flex;gap:14px;margin-top:6px;font-size:14px}
+.links a{min-height:32px;display:inline-flex;align-items:center;text-underline-offset:3px}
+.empty{padding:18px;text-align:center;color:var(--mute)}
+.empty .btn{margin:8px 4px 0}
+@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.foot{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px 40px;padding:28px max(3vw,16px) 40px;font-size:15px}
+.foot h2{font:400 22px/1.2 "Black Han Sans",sans-serif;margin:0 0 8px}
+.foot ul{margin:0;padding-left:1.1em;color:var(--mute)}.foot li{margin:3px 0}
+.foot p{margin:0;color:var(--mute)}
+@media(max-width:860px){.app{grid-template-columns:1fr;grid-template-rows:auto;height:auto}.mapwrap{height:58vh;min-height:380px}.panel{border-left:0;border-top:1px solid var(--line)}.list{overflow:visible}}
+@media(max-width:600px){.hint{display:none}.stats b{font-size:22px}}
+@media(prefers-reduced-motion:reduce){.card{animation:none}.lb,.tip{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>서울 <em>모임</em> 지도</h1>
+    <p class="sub">7명 넘게 모여도 우리끼리 쓸 수 있는 방이 있는 곳만 골랐어요. 구를 누르거나 골라 보세요.</p>
+  </div>
+  <div class="stats" aria-label="요약">
+    <div><b id="stN">0</b><span>장소</span></div>
+    <div><b>25</b><span>자치구</span></div>
+    <div><b>3</b><span>종류</span></div>
+  </div>
+</header>
+
+<main class="app">
+  <section class="mapwrap" id="mapwrap" aria-label="서울 3D 지도">
+    <canvas id="cv"></canvas>
+    <div id="labels"></div>
+    <div class="tip" id="tip"></div>
+    <p class="hint">드래그해서 돌리기 · 휠·두 손가락으로 확대 · 구 영역이나 핀 누르기</p>
+    <div class="mapbtns"><button class="btn" id="reset" type="button">서울 전체</button></div>
+    <div class="legend" aria-hidden="true">
+      <span><i class="dot" style="--c:var(--food)"></i>룸 식당</span>
+      <span><i class="dot" style="--c:var(--bar)"></i>룸 술집</span>
+      <span><i class="dot" style="--c:var(--party)"></i>파티룸·대관</span>
+      <span><i class="dot" style="--c:var(--play)"></i>보드게임·노래방</span>
+      <span class="rg"><i class="sq" data-h="345"></i>도심 <i class="sq" data-h="100"></i>동북 <i class="sq" data-h="205"></i>서북 <i class="sq" data-h="28"></i>서남 <i class="sq" data-h="172"></i>동남권</span>
+    </div>
+  </section>
+
+  <aside class="panel" aria-label="장소 목록">
+    <div class="ctrl">
+      <label for="gu">어느 구에서 모일까요?</label>
+      <select id="gu"></select>
+      <div class="cats" id="cats" role="group" aria-label="장소 종류 필터"></div>
+      <input id="q" type="search" placeholder="장소 이름이나 주소로 찾기" aria-label="장소 검색">
+    </div>
+    <p class="sum" id="sum" aria-live="polite"></p>
+    <ol class="list" id="list"></ol>
+  </aside>
+</main>
+
+<footer class="foot">
+  <div>
+    <h2>예약 전에 꼭 확인하세요</h2>
+    <ul>
+      <li>‘룸 술집’ 중 다이닝코드 ‘개별룸’ 태그로 찾은 곳은 방이 4~6인용일 수 있어요. 7명 이상 한 방이 되는지 꼭 물어보세요.</li>
+      <li>룸 정원, 최소 인원, 룸 차지는 자주 바뀌어요. 7명 이상이 한 방에 들어가는지 전화나 예약 앱으로 확인하세요.</li>
+      <li>레드버튼 보드게임카페는 커튼·다락형 룸 좌석이 있지만 큰 단체실 유무는 지점마다 달라요.</li>
+      <li>지도의 핀 위치는 주소와 가까운 역을 기준으로 잡은 대략적인 위치예요. 정확한 위치는 ‘네이버 지도’ 링크로 보세요.</li>
+    </ul>
+  </div>
+  <div>
+    <h2>어떻게 모았나요</h2>
+    <p>2026년 11월 웹 검색으로 식신·다이닝코드·잡지 기사·매장 공식 페이지를 확인해, 룸이나 단체 공간이 있다고 적힌 곳만 넣었어요. 각 카드의 ‘출처’에서 근거를 볼 수 있어요. 도봉구처럼 아직 확인된 곳이 없는 구는 가까운 구를 안내해요.</p>
+  </div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const CAT={food:{t:'룸 식당',c:'#ff5b3a'},bar:{t:'룸 술집',c:'#9b5cff'},party:{t:'파티룸·대관',c:'#3b6cff'},play:{t:'보드게임·노래방',c:'#e8a800'}};
+const GU={'종로구':[37.594,126.977],'중구':[37.560,126.996],'용산구':[37.532,126.980],'성동구':[37.551,127.041],'광진구':[37.547,127.086],'동대문구':[37.581,127.055],'중랑구':[37.598,127.093],'성북구':[37.606,127.023],'강북구':[37.640,127.011],'도봉구':[37.669,127.032],'노원구':[37.655,127.077],'은평구':[37.618,126.927],'서대문구':[37.579,126.937],'마포구':[37.562,126.908],'양천구':[37.524,126.855],'강서구':[37.561,126.823],'구로구':[37.495,126.858],'금천구':[37.460,126.900],'영등포구':[37.522,126.910],'동작구':[37.498,126.951],'관악구':[37.467,126.945],'서초구':[37.474,127.030],'강남구':[37.496,127.063],'송파구':[37.505,127.115],'강동구':[37.550,127.147]};
+const RB='https://redbutton.co.kr/store/%EB%A7%A4%EC%9E%A5%EC%B0%BE%EA%B8%B0/';
+const RBC='룸형 좌석 · 단체실 지점별 확인',RBN='커튼·다락형 룸 좌석이 있는 보드게임카페. 7인 이상 단체실은 예약 전 확인';
+const RAW=[
+['서초구','서울주막 강남역본점','bar','룸 40개 · 2~60인','서초구 서초대로73길 42 리가스퀘어 지하1층','강남역 최대급 룸술집. 룸 이용료 없음, 최대 60인 파티룸. 강남역 10번 출구 도보 6분',37.50117,127.02462,'https://app.catchtable.co.kr/ct/shop/seoul_jumak'],
+['서초구','이자카야 공감 강남역점','bar','개별룸 · 인원 확인','서초구 강남대로65길 7 피렌체빌딩 2층','개별룸 이자카야',37.50027,127.0253,'https://www.diningcode.com/profile.php?rid=Xd8ADILVxsvz'],
+['서초구','7번방 강남점','bar','테마형 개별룸','서초구 서초대로77길 43 경원빌딩','테마형 룸 술집. 방마다 정원 달라요',37.50139,127.02509,'https://www.diningcode.com/profile.php?rid=IdwrQscwYQNm'],
+['서초구','요이 강남역 (룸 이자카야)','bar','전좌석 프라이빗 룸','서초구 강남대로65길 10 2~3층','전 좌석 룸이라 조용한 편',37.5005,127.02496,'https://www.diningcode.com/profile.php?rid=cQ4BjQdTcvBi'],
+['강남구','청담이상 강남역CGV점','bar','개별룸 · 예약 시 룸 배정','강남구 테헤란로1길 42 2~3층','좌식·칸막이 룸 이자카야, 콜키지 가능',37.5011,127.02717,'https://www.diningcode.com/profile.php?rid=bGAYAKWmLuvL'],
+['강남구','이자카야 미주 강남2호점','bar','개별룸','강남구 역삼로3길 19 지하1층','개별룸 이자카야',37.49482,127.03098,'https://www.diningcode.com/profile.php?rid=ax6Yo3aESF39'],
+['강남구','이자카야 나무 강남역2호점','bar','개별룸','강남구 강남대로78길 8 지하1층','룸 술집 체인. 단체는 예약 권장',37.49481,127.03,'https://www.diningcode.com/profile.php?rid=j83VeyMO2CIJ'],
+['송파구','금우도 (방이동)','bar','개별룸','송파구 오금로11길 30 2층','방이 먹자골목, 발렛 가능',37.51508,127.11038,'https://www.diningcode.com/profile.php?rid=GRRL1ySLibc4'],
+['송파구','모미지 (방이동)','bar','개별룸','송파구 오금로13길 9 2층','모임장소로 많이 찾는 룸 이자카야',37.51343,127.10871,'https://www.diningcode.com/profile.php?rid=pq78R0vgz8YN'],
+['송파구','7번방 방이점','bar','개별룸','송파구 오금로11길 21 3층','조용한 테마형 룸 술집',37.51502,127.1095,'https://www.diningcode.com/profile.php?rid=eSu1wL1uQyuz'],
+['광진구','신선술집 도원 (건대)','bar','개별룸','광진구 아차산로33길 33 2~3층','건대 룸술집 상위권, 가성비',37.54178,127.07041,'https://www.diningcode.com/profile.php?rid=0hTP72XFaovd'],
+['광진구','도깨비집 건대점','bar','단체모임 · 개별룸','광진구 동일로22길 86 2~3층','넓은 2개 층, 단체모임 태그',37.54112,127.06884,'https://www.diningcode.com/profile.php?rid=iaR3y9l4o84b'],
+['광진구','별빛술담 (건대)','bar','개별룸','광진구 동일로22길 69','개별룸 술집',37.54157,127.06805,'https://www.diningcode.com/profile.php?rid=jCs2uvRaehYn'],
+['마포구','7번방 홍대점','bar','개별룸','마포구 어울마당로 62','상수역 인근 룸 이자카야, 새벽까지 영업',37.5506,126.92142,'https://www.diningcode.com/profile.php?rid=zr9EhyP2Xd2n'],
+['마포구','대동 (상수)','bar','개별룸','마포구 독막로7길 23 대동빌딩 1~2층','룸 이자카야',37.54898,126.91901,'https://www.diningcode.com/profile.php?rid=ELvIWYG29wfJ'],
+['마포구','합정공감','bar','개별룸','마포구 양화로6길 49 2층','조용한 개별룸',37.54893,126.91702,'https://www.diningcode.com/profile.php?rid=8pijQlJrbDo2'],
+['마포구','벽돌포차 (홍대)','bar','개별룸','마포구 와우산로17길 5','시끌벅적한 룸 포차',37.55009,126.9227,'https://www.diningcode.com/profile.php?rid=RWH7c9nttIpP'],
+['서대문구','룸의정석 신촌점','bar','룸식 테마 술집','서대문구 연세로5가길 8-3 2층','방마다 정원이 작을 수 있어요. 7인 이상은 문의',37.55759,126.9362,'https://www.diningcode.com/profile.php?rid=fLvWLRzCjBfP'],
+['성동구','달포차 (왕십리)','bar','대형룸','성동구 마조로 27','한양대·왕십리 2차 모임용',37.56025,127.04091,'https://www.diningcode.com/profile.php?rid=P0EZAMFu9Dwn'],
+['종로구','갓포우오 (종각)','bar','개별룸','종로구 우정국로2길 21 2층','조용한 룸 이자카야',37.56966,126.98433,'https://www.diningcode.com/profile.php?rid=DCRoFyUeny4o'],
+['종로구','이자카야 나무 종각','bar','대형룸','종로구 종로10길 16 2~3층','대형룸 있는 체인점',37.56928,126.98435,'https://www.diningcode.com/profile.php?rid=LCy0LZG70dGZ'],
+['종로구','단골손님 (대학로)','bar','개별룸','종로구 대학로12길 10 1층','혜화역 룸 술집',37.58259,127.00265,'https://www.diningcode.com/profile.php?rid=eEY9U7ADxWUp'],
+['중구','이자카야나무 시청점','bar','룸 차지 없는 개별룸','중구 남대문로1길 37 2층','시청역 인근 룸 이자카야',37.56275,126.97726,'https://creatrip.com/en/blog/15160'],
+['중구','우주맥주 (시청)','bar','대형룸','중구 세종대로 76 2~4층','회식·2차용 대형룸',37.56291,126.97684,'https://www.diningcode.com/profile.php?rid=ODe3umnvkWET'],
+['중구','란 이자카야 (서울역)','bar','개별룸','중구 세종대로 26-1','개별룸 이자카야',37.5588,126.97449,'https://www.diningcode.com/profile.php?rid=JIQbwEgAdMhM'],
+['용산구','육회관 블랙 (삼각지)','bar','개별룸','용산구 한강대로40길 13 3층','격식 있는 룸 술집',37.53045,126.97009,'https://www.diningcode.com/profile.php?rid=Axuyr6Ynp0tq'],
+['용산구','마니록 (한남)','bar','개별룸','용산구 한남대로21길 18 지하1층','발렛 가능, 깔끔한 룸',37.5341,127.00618,'https://www.diningcode.com/profile.php?rid=aDQr4PkJogSR'],
+['영등포구','몽담 (영등포)','bar','개별룸','영등포구 영등포로 248 1~2층','영등포역 룸 술집',37.51877,126.90871,'https://www.diningcode.com/profile.php?rid=uzwJHON8yC9E'],
+['영등포구','쿠차쿠차 (영등포)','bar','대형룸','영등포구 영중로4길 16 2~3층','대형룸 있는 술집',37.51737,126.90815,'https://www.diningcode.com/profile.php?rid=7ddmwQcd0hVx'],
+['영등포구','이자카야 구선 (여의도)','bar','개별룸','영등포구 의사당대로1길 34','여의도 룸 이자카야',37.52006,126.93079,'https://www.diningcode.com/profile.php?rid=hSaBS0YjLaZI'],
+['영등포구','이자카야나무 (여의도 서여의도)','bar','대형룸','영등포구 국회대로72길 22 2층','식사모임용 대형룸',37.52898,126.92124,'https://www.diningcode.com/profile.php?rid=hOYRez4Ie6xQ'],
+['구로구','가야 (구로디지털단지)','bar','개별룸','구로구 디지털로32나길 23 2~3층','구디 룸 술집, 가성비',37.48423,126.90057,'https://www.diningcode.com/profile.php?rid=okg8DJHbCISG'],
+['구로구','이자카야 나무 구로디지털단지','bar','개별룸','구로구 디지털로32나길 38 2층','룸 술집 체인',37.48463,126.90124,'https://www.diningcode.com/profile.php?rid=13vId2btAiNH'],
+['구로구','청담이상 신도림점','bar','개별룸','구로구 경인로 661 신도림1차푸르지오 1층 122호','신도림역 룸 이자카야',37.50968,126.8883,'https://www.diningcode.com/profile.php?rid=LtXleFhEsQYu'],
+['양천구','오목교별장','bar','개별룸','양천구 오목로 331 2층','오목교역 룸 술집',37.5249,126.87444,'https://www.diningcode.com/profile.php?rid=zvKGujsGtl9C'],
+['양천구','청담이상 목동점','bar','개별룸','양천구 목동동로 256 2층','목동 룸 이자카야',37.52576,126.87433,'https://www.diningcode.com/profile.php?rid=yoIGKBvMJCBq'],
+['금천구','88포장마차 가산점','bar','룸식','금천구 가산로 147-7 2층','룸식 포차, 2차 모임',37.47803,126.8904,'https://www.diningcode.com/profile.php?rid=dX3PfAhaOcAP'],
+['강서구','청담이상 마곡점','bar','개별룸','강서구 마곡중앙로 161-8 C동 2층','마곡나루역 룸 이자카야',37.56848,126.82713,'https://www.diningcode.com/profile.php?rid=fvegZgzp3ivi'],
+['강서구','하쿠숙성회 룸 이자카야 (마곡)','bar','개별룸','강서구 마곡중앙6로 89 2층 205호','숙성회 룸 이자카야',37.56018,126.83732,'https://www.diningcode.com/profile.php?rid=PsPD5OM9N6Yt'],
+['강서구','오호리준 (마곡)','bar','룸식','강서구 강서로 399 하이마루빌딩 105~106호','무료주차 태그',37.56125,126.83851,'https://www.diningcode.com/profile.php?rid=oHL39Rczlk8L'],
+['노원구','호텔마드리드 (노원)','bar','3층 룸 소주호프','노원구 노해로79길 6-19 2~3층','2층 라운지, 3층 개별룸',37.65546,127.06258,'https://www.diningcode.com/profile.php?rid=ZDZpYHDGTDDf'],
+['노원구','술먹구가 (노원)','bar','대형룸','노원구 상계로1길 38-11','대형룸 있는 술집',37.65798,127.06212,'https://www.diningcode.com/profile.php?rid=5cAO0QBUeFnX'],
+['관악구','이자카야나무 사당 (남현동)','bar','개별룸','관악구 남현1길 58 2층','사당역 4번 출구 쪽 룸 술집',37.47575,126.98069,'https://www.diningcode.com/profile.php?rid=pgiuO1oI4Hvc'],
+['관악구','노크 신림','bar','독립된 룸 공간','관악구 남부순환로 1600-21 2~3층','신림역 룸 술집',37.48364,126.92926,'https://www.diningcode.com/profile.php?rid=uAbTYeoIDNRr'],
+['중랑구','모모룸 (면목)','bar','룸술집 · 인원 확인','중랑구 면목로45길 11 2층','면목동 룸술집. 큰 방 여부 문의',37.58166,127.08789,'https://www.diningcode.com/profile.php?rid=lqDLrWTZPTi2'],
+['강북구','주당각 (수유)','bar','칸막이 파티션룸 8~10인','강북구 한천로139길 42','4인 프라이빗룸 + 8~10인 파티션룸, 네이버 예약',37.639,127.027,'https://daangn.com/kr/local-profile/%EC%A3%BC%EB%8B%B9%EA%B0%81-a44m5btig219/'],
+['종로구','광화문한옥집','food','룸 7개','종로구 새문안로5가길 7 지하1층','한옥 인테리어 한식주점. 넓은 홀과 프라이빗룸·단체룸',37.5717,126.9737,'https://www.siksinhot.com/P/821243'],
+['종로구','일품당프리미엄','food','4~60인 룸 23개','종로구 새문안로5가길 7 세종클럽 3층','샤브샤브·스키야키. 모니터 있는 독립 룸, 상견례도 많이 하는 곳',37.5713,126.9744,'https://www.ktriptips.com/kor/food/2544584'],
+['종로구','종로술방','bar','8인 이상 단체예약','종각역 젊음의거리','종각 룸술집. 단체방은 의자·테이블식',37.5698,126.9845,'https://daangn.com/kr/local-profile/%EC%A2%85%EB%A1%9C%EC%88%A0%EB%B0%A9-5gmbfq2wg18n/'],
+['종로구','레스토랑 주은','food','룸 5~8명','종로구 경희궁길 36 8층','한식 파인다이닝 코스. 8명까지 쓰는 룸',37.5703,126.9688,'https://www.marieclairekorea.com/?p=511289'],
+['종로구','레드버튼 대학로점','play',RBC,'종로구 대명길 9 4층','다락방 느낌의 프라이빗 룸형 공간이 많은 보드게임카페',37.5820,127.0012,RB],
+['종로구','레드버튼 종로점','play',RBC,'종로구 삼일대로19길 15 삼진빌딩 3층',RBN,37.5722,126.9875,RB],
+['중구','대보정 서울시청역점','food','전 좌석 룸 · 8~40인','중구 세종대로9길 41 퍼시픽타워 지하1층','한우 코스를 직원이 구워 주는 룸 식당',37.5628,126.9752,'https://www.siksinhot.com/theme/magazine/18092'],
+['중구','동화고옥 서울점','food','상견례룸 예약 가능','중구 한강대로 416','한식 코스. 상견례·환갑 모임 후기가 많은 곳',37.5555,126.9727,'https://polle.com/place/5B3pvQ/%EB%8F%99%ED%99%94%EA%B3%A0%EC%98%A5'],
+['중구','도림 (롯데호텔 서울)','food','다양한 규모 별실','중구 을지로 30 롯데호텔 37층','광둥식 고급 중식. 가족·비즈니스 모임용 별실',37.5652,126.9810,'https://guide.michelin.com/kr/ko/seoul-capital-area/kr-seoul/restaurant/toh-lim'],
+['용산구','레드버튼 숙명여대점','play',RBC,'용산구 청파로45길 19 4층',RBN,37.5462,126.9665,RB],
+['용산구','진진바라 서울역점','food','단독 룸','용산구 동자동 12','한정식 코스. 전 매장이 단독 룸과 홀 구조로 소개된 곳(2014년 기사)',37.5530,126.9718,'https://www.kukinews.com/article/view/kuk201406260247'],
+['성동구','레드버튼 성수점','play',RBC,'성동구 성수동2가 302-36 3층',RBN,37.5436,127.0570,RB],
+['성동구','레드버튼 한양대점','play',RBC,'성동구 사근동길 4, 3층',RBN,37.5585,127.0437,RB],
+['광진구','청담 (구의동)','food','2층 4~14인 룸','광진구 구의강변로 92','갈비·한정식. 상견례·가족모임 메뉴, 무료 발렛',37.5445,127.0905,'https://www.siksinhot.com/P/1102775'],
+['광진구','레드버튼 건대점','play',RBC,'광진구 동일로22길 81 캠퍼스프라자 3층',RBN,37.5408,127.0698,RB],
+['광진구','히어로보드게임카페 건대본점','play','부스형 프라이빗 좌석','광진구 능동로13길 39 2층','다른 손님과 마주치지 않는 부스, 태블릿 주문',37.5426,127.0718,'https://www.marieclairekorea.com/culture/lifestyle/2024/08/boardgamecafe'],
+['동대문구','배꼽집 더클래식','food','룸 구비','청량리역 인근','한우 정육식당, 콜키지 프리. 가족모임·단체회식',37.5815,127.0455,'https://m.cafe.daum.net/gyeonwoo.net/Jbq2/2810?svc=daumapp'],
+['동대문구','다이닝원 청량리점','food','단체 룸 20~80명','청량리역 인근 상가 2층','초밥뷔페. 회식·가족 외식',37.5805,127.0478,'https://keyzard.cc/views/nb/OzU7Jm5pbmllZW1ta2tnbG5raGZqZg'],
+['동대문구','경동한우 용두동','food','개별룸','동대문구 용두동','돼지갈비·한우. 단체회식 장소',37.5760,127.0390,'https://www.diningcode.com/list.dc?query=%EC%B2%AD%EB%9F%89%EB%A6%AC+%ED%9A%8C%EC%8B%9D%EC%9E%A5%EC%86%8C'],
+['중랑구','레드버튼 상봉점','play',RBC,'중랑구 상봉동 99-9 2층',RBN,37.5967,127.0850,RB],
+['성북구','금한우','food','개별룸 · 단체 20~30명','성북구 고려대로7길 100','직접 경매받는 한우를 구워 주는 곳, 콜키지 프리',37.5895,127.0205,'https://www.siksinhot.com/P/1174344'],
+['성북구','레드버튼 성신여대점','play',RBC,'성북구 동소문로20가길 24 3층',RBN,37.5915,127.0185,RB],
+['강북구','레드버튼 수유역점','play',RBC,'강북구 한천로139번길 42 3층',RBN,37.6375,127.0265,RB],
+['강북구','레드버튼 미아사거리역점','play',RBC,'강북구 도봉로6길 8 4층',RBN,37.6130,127.0305,RB],
+['노원구','강강술래 상계점','food','프라이빗 룸','노원구 동일로 1628','한우·갈비. 가족모임·생일 파티 후기',37.6560,127.0640,'https://www.siksinhot.com/P/252583'],
+['노원구','레드버튼 노원점','play',RBC,'노원구 노해로79길 6-19 나동 4층',RBN,37.6555,127.0626,RB],
+['노원구','문라이트 파티룸','party','4~8명','노원구 공릉로35길 14-7 2층','대형 테이블·빔프로젝터·커피머신. 주말 낮 10만원(기사 기준)',37.6240,127.0745,'https://www.marieclairekorea.com/?p=279236'],
+['노원구','태릉풍천장어','food','가족 룸 · 단체 프라이빗 룸','노원구 공릉동','건물 전체를 쓰는 장어집. 회식·상견례',37.6195,127.0790,'https://www.daangn.com/kr/local-profile/?in=%EB%B0%A9%ED%95%99%EC%A0%9C1%EB%8F%99-166&search=%EB%A7%9B%EC%A7%91'],
+['은평구','레드버튼 연신내점','play',RBC,'은평구 연서로29길 8-15 지하1층',RBN,37.6192,126.9205,RB],
+['서대문구','레드버튼 신촌점','play',RBC,'서대문구 연세로 8, 3층',RBN,37.5568,126.9365,RB],
+['서대문구','레드버튼 명지대점','play',RBC,'서대문구 남가좌동 324-31 2·3층',RBN,37.5800,126.9235,RB],
+['마포구','강강술래 홍대점','food','룸 있음','마포구 잔다리로6길 25','등심·갈비를 직원이 구워 주는 곳. 회식·가족모임',37.5525,126.9205,'https://polle.com/place/2SYpv7/%EA%B0%95%EA%B0%95%EC%88%A0%EB%9E%98'],
+['마포구','레드버튼 홍대점','play',RBC,'마포구 홍익로 19, 3층',RBN,37.5555,126.9240,RB],
+['마포구','레이어드홍대 (레드버튼)','play',RBC,'마포구 홍익로3길 44, 5층',RBN,37.5527,126.9228,RB],
+['마포구','럭셔리수노래방','play','노래방 룸 · 대형룸 인원 확인','마포구 서교동 367-39','넓은 인테리어로 유명한 홍대 노래방. 1인 1,000원 음료·아이스크림',37.5545,126.9218,'https://www.trazy.com/spot/356/luxury-su-noraebang'],
+['양천구','레드버튼 오목교점','play',RBC,'양천구 목동동로 264 지하1층',RBN,37.5258,126.8755,RB],
+['강서구','레드버튼 마곡발산점','play',RBC,'강서구 마곡중앙6로 70, 3층 305호',RBN,37.5595,126.8390,RB],
+['구로구','송림가','food','프라이빗 룸','구로구 경인로 398','상견례·모임용 한식당',37.4965,126.8585,'https://triple.guide/restaurants/b8891879-3d08-4380-953c-89bd5cccfc4f'],
+['구로구','한수한식 신도림','food','룸 식당','구로구 경인로 631 3층','한정식·코다리찜. 상견례 장소로 꼽히는 곳',37.5085,126.8895,'https://www.diningcode.com/list.dc?query=%EC%8B%A0%EB%8F%84%EB%A6%BC+%EB%A3%B8%EC%8B%9D%EB%8B%B9'],
+['금천구','예원 가산점','food','단체 룸','금천구 가산동 371-50 에이스하이엔드타워3차 203호','중식당. 건물 내 주차',37.4800,126.8800,'https://m.menupan.com/restaurant/onepage.asp?acode=C102933'],
+['영등포구','레드버튼 영등포점','play',RBC,'영등포구 영등포로50길 8-3, 3층',RBN,37.5165,126.9055,RB],
+['영등포구','스시키무','food','단체 이용 룸','영등포구 국제금융로 86 지하1층','여의도 스시 오마카세. 바·룸·테이블석',37.5225,126.9265,'https://www.siksinhot.com/P/482350'],
+['영등포구','호시우보','food','룸 식당','여의도 TP타워','숙성 한우 룸식당',37.5212,126.9245,'https://www.siksinhot.com/theme/magazine/17410'],
+['동작구','레드버튼 이수역점','play',RBC,'동작구 동작대로27길 5, 3층',RBN,37.4870,126.9815,RB],
+['관악구','강강술래 신림점','food','개별 룸','관악구 남부순환로 1660','30년 숯불구이집, 무료 주차',37.4842,126.9305,'https://koreatriptips.com/dining/135136.html'],
+['관악구','레드버튼 신림점','play','4인실 · 단체실','관악구 신림로 323 3층','커튼으로 가린 1·2층 방 구조',37.4855,126.9285,'https://www.keyzard.cc/happynurse7/nb/223908661216'],
+['관악구','레드버튼 서울대입구역점','play',RBC,'관악구 관악로 161 지하1층',RBN,37.4800,126.9530,RB],
+['서초구','레드버튼 남부터미널점','play','1층·다락 룸 좌석','서초구 서초중앙로 45 지하1층','5인 이상은 예약 권장',37.4850,127.0148,'https://mom-mom.net/travel/places/6a4b0ba0acb0c7ee606b52e1'],
+['강남구','주신당','food','룸 최대 20명','강남구 강남대로96길 9 지하1층','용궁 콘셉트 모던 한식. 룸 차지 없음(기사 기준)',37.5012,127.0265,'https://www.allurekorea.com/2024/12/10/%EC%98%88%EC%95%BD-%ED%95%84%EC%88%98-%EB%AA%A8%EC%9E%84%ED%95%98%EA%B8%B0-%EC%A2%8B%EC%9D%80-%EC%8B%9D%EB%8B%B9-5/'],
+['강남구','차슈밍','food','최대 80명 룸','강남구 강남대로94길 21','중식. 코스·유료 콜키지',37.5002,127.0283,'https://www.esquirekorea.co.kr/article/1893527'],
+['강남구','까사밀 신사가로수길','food','10인 이상 프라이빗 라운지','강남구 도산대로1길 83 라까사호텔 1층','이탈리안. 4~8인 룸도 있음',37.5205,127.0205,'https://www.esquirekorea.co.kr/article/1893527'],
+['강남구','왕스덕','food','프라이빗 룸','강남구 도산대로 130 하림타워 지하1층','베이징덕 전문 고급 중식',37.5175,127.0222,'https://www.allurekorea.com/2023/05/13/%ea%b0%80%ec%a1%b1%eb%81%bc%eb%a6%ac-%ec%98%a4%eb%b6%93%ed%95%98%ea%b2%8c-%ec%84%9c%ec%9a%b8-%ea%b3%b3%ea%b3%b3%ec%9d%98-%eb%a3%b8-%ec%8b%9d%eb%8b%b9/'],
+['강남구','아일랜드이너프 선릉점','party','10~50명 대관','강남구 선릉로76길 25 B 1층','통대관 파티 공간. 최소 20만원(기사 기준)',37.5045,127.0475,'https://www.marieclairekorea.com/?p=279236'],
+['강남구','레드버튼 시네마강남점','play',RBC,'강남구 강남대로 422, 4·5층','영화관을 개조한 보드게임카페',37.5003,127.0270,'https://www.marieclairekorea.com/culture/lifestyle/2024/08/boardgamecafe'],
+['송파구','안동집 한우관','food','전 좌석 룸 · 2~12인','송파구 올림픽로35가길 9 지하1층','1++ 안동 한우. 지하주차 3시간 지원',37.5130,127.1045,'https://www.siksinhot.com/P/1710097'],
+['송파구','비채나','food','룸 (3인 이상)','송파구 올림픽로 300 롯데월드타워 81층','모던 한식 코스. 기념일 모임',37.5126,127.1026,'https://www.siksinhot.com/P/302992'],
+['송파구','한양중식 문정점','food','룸 · 단체 좌석','송파구 문정동 (문정역 인근)','문정역 회식 후보 중식당',37.4850,127.1225,'https://www.siksinhot.com/theme/magazine/20275'],
+['송파구','레드버튼 잠실새내점','play',RBC,'송파구 올림픽로10길 9 진영빌딩 4층',RBN,37.5115,127.0855,RB],
+['송파구','레드버튼 방이점','play',RBC,'송파구 올림픽로32길 20 4층',RBN,37.5152,127.1115,RB],
+['강동구','강동반상','food','상견례 · 단체 행사','강동구 상일로6길 39 강동타워 지하1층','궁중갈비·게장 반상, 넓은 주차장. 룸 구성은 예약 시 확인',37.5505,127.1665,'https://www.ktriptips.com/kor/food/2839494'],
+['강동구','레드버튼 천호로데오점','play',RBC,'강동구 천호대로 1033 지하1층',RBN,37.5385,127.1265,RB],
+['강동구','레드버튼 둔촌역점','play',RBC,'강동구 양재대로89가길 34, 3층',RBN,37.5275,127.1365,RB]];
+const V=RAW.map((r,i)=>({i,g:r[0],n:r[1],c:r[2],cap:r[3],a:r[4],note:r[5],lat:r[6],lng:r[7],src:r[8]}));
+const P=(lat,lng)=>[(lng-126.99)*88.2,(37.555-lat)*111];
+const GEO=`강동구|4152,1575 36,-3 27,27 29,15 115,42 134,33 58,20 117,58 36,-2 57,3 30,11 -16,-34 7,-30 18,-22 12,-29 5,-35 24,-48 -6,-80 18,-12 -5,-36 6,-27 -18,-2 -24,14 -35,-14 -33,4 -61,-13 -30,7 -96,-110 -3,-47 -39,-37 -17,-35 -19,-1 -11,-26 -1,-24 -14,4 -241,107 13,22 28,82 -47,24 -89,26 25,40 18,58 0,53 -8,17
+송파구|3691,1223 59,-14 47,-1 67,8 80,24 65,8 39,64 69,95 89,-26 47,-24 -28,-82 -13,-22 241,-107 14,-4 0,-14 -21,-13 -14,-20 -11,-37 11,-32 42,-19 24,-2 24,12 18,-14 69,-14 26,-15 -15,-34 2,-24 -18,-38 -15,-17 -50,-13 -24,-73 0,-19 -29,-18 -44,-1 -31,-31 -48,15 -35,5 3,-37 44,-24 -27,-14 -40,0 -35,16 0,-25 -29,-18 0,20 -17,32 -89,120 6,11 -32,50 -34,29 -35,21 -54,23 -184,48 -40,8 -46,36 -26,150 -7,9 5,42
+강남구|3587,1263 104,-40 -5,-42 7,-9 26,-150 46,-36 40,-8 184,-48 54,-23 35,-21 34,-29 32,-50 -6,-11 89,-120 17,-32 0,-20 -48,-30 -7,-36 -35,14 -13,16 -57,9 -28,-29 -53,-8 -19,26 -13,22 -67,47 -38,46 -2,26 -61,-7 -43,-19 -12,19 -25,3 -9,-12 -68,-11 -9,-38 -48,-6 -30,3 -88,86 -36,83 -73,-10 -25,49 -110,233 -23,77 -12,24 -52,49 90,73 40,25 50,13 161,-64 9,17 22,-16 75,-35
+서초구|3140,1250 52,-49 12,-24 23,-77 110,-233 25,-49 73,10 36,-83 88,-86 30,-3 48,6 9,38 68,11 9,12 25,-3 12,-19 43,19 61,7 2,-26 38,-46 67,-47 13,-22 -17,-26 5,-23 -14,-4 -11,-24 -18,-9 -24,-36 0,-34 -43,-18 -18,-28 -75,12 -31,-6 3,-18 26,-12 -7,-17 -24,-11 -9,-38 7,-13 -45,-8 -11,-11 -46,11 -32,0 -58,-16 -22,18 -24,5 -11,27 -66,50 -39,6 -5,21 28,35 -7,17 3,30 -16,22 9,30 -4,20 -18,16 -13,33 11,23 -34,20 -52,-73 -56,-23 -43,-8 -51,0 -21,20 -27,48 -10,4 -19,47 -54,1 -17,-7 9,-28 -4,-17 -36,-8 -46,-33 -11,23 7,51 -13,23 -24,19 -20,31 -9,39 13,197 22,36 -40,23 -8,17 -2,81 24,14 49,2 20,-10 86,40 57,30 24,19 20,32 38,30
+관악구|2837,739 9,-39 20,-31 24,-19 13,-23 -7,-51 11,-23 -59,-14 -19,-37 -45,-25 -23,-29 -30,-1 -66,-19 -3,-34 -10,-12 -37,-2 -10,-13 -52,0 -79,-19 -30,0 -29,-16 -11,14 2,29 -29,29 -46,25 0,24 -23,21 -55,42 -8,23 -56,11 -21,-1 -4,38 -14,25 8,13 -21,13 -34,60 25,10 13,34 -25,12 2,27 -90,-16 -12,10 37,47 28,0 72,22 39,22 72,6 23,41 11,9 37,-18 32,-1 17,-9 53,0 55,19 48,-17 20,-14 28,5 45,19 -4,-26 15,-36 -10,-37 92,-81 64,12 47,1
+동작구|2822,1093 2,-81 8,-17 40,-23 -22,-36 -13,-197 -47,-1 -64,-12 -92,81 10,37 -15,36 4,26 -45,-19 -28,-5 -20,14 -48,17 -55,-19 -53,0 -17,9 -32,1 -37,18 -11,-9 -23,-41 -72,-6 -39,-22 -72,-22 -28,0 93,114 72,13 14,44 43,106 17,3 -11,31 64,-4 96,17 84,26 30,-25 40,-22 72,-25 155,-7
+영등포구|1918,1474 110,-61 55,-21 230,-50 55,-8 89,-68 31,-24 12,-34 25,-36 -84,-26 -96,-17 -64,4 11,-31 -17,-3 -43,-106 -14,-44 -72,-13 -93,-114 -27,6 -40,35 -28,76 -3,64 4,44 -34,41 -109,52 3,54 7,30 12,11 52,24 16,20 15,-3 15,27 -2,27 -40,76 -11,2 -9,27 44,39
+금천구|2016,775 12,-10 90,16 -2,-27 25,-12 -13,-34 -25,-10 34,-60 21,-13 -8,-13 14,-25 4,-38 21,1 56,-11 8,-23 55,-42 -52,-36 -24,-25 -12,-28 -20,-14 -36,1 -30,-25 -26,-37 -59,3 -1,18 -33,22 -7,12 3,38 -8,15 -26,11 4,26 -19,43 -15,-7 -31,8 -5,25 -28,12 0,30 24,31 -87,103 -33,48 -32,71 13,7 40,12 19,-6 53,-34 32,-30 57,-11 41,4 6,14
+구로구|1269,1055 43,-1 30,-30 43,-27 42,15 -6,15 48,2 4,23 35,8 14,13 28,5 27,-14 25,7 20,-32 23,0 8,-15 27,4 31,-8 32,6 13,31 49,58 11,25 109,-52 34,-41 -4,-44 3,-64 28,-76 40,-35 27,-6 -37,-47 -6,-14 -41,-4 -57,11 -32,30 -53,34 -19,6 -40,-12 25,25 -12,11 -31,-7 0,17 -51,38 -30,-25 -36,-15 -35,-39 -26,-7 -14,-23 -18,-13 -49,5 -11,-11 -4,-67 -61,14 -40,-4 -36,23 -25,-14 -48,2 -24,-6 -24,22 3,37 -7,25 7,16 35,20 -8,22 -49,16 -34,17 -17,29 4,18 25,-5 31,12 12,26 17,8 13,37 -3,20 22,5
+강서구|1598,1718 -3,-35 10,-15 79,-37 116,-80 118,-77 -44,-39 9,-27 -11,0 -44,43 -67,-10 -33,8 -64,37 -21,-69 15,-35 -3,-44 6,-68 -151,-19 -84,-14 -60,100 6,12 -20,41 -27,0 -6,25 -17,11 -13,-35 -47,-12 -75,-1 -42,10 -11,15 -60,-2 -35,-25 -10,-26 -40,-20 -11,36 11,21 -30,3 0,20 -31,7 -20,18 -68,-1 -44,27 -44,-2 -34,46 -28,23 37,2 8,13 73,49 1,22 -22,31 32,-3 26,12 22,21 -7,16 10,18 67,38 37,-2 -2,31 7,26 21,2 29,50 20,8 -16,22 2,17 -18,29 -6,27 14,26 15,2 7,28 12,6 37,-10 105,-93 44,-36 64,-24 241,-128 68,-10
+양천구|1242,1379 47,12 13,35 17,-11 6,-25 27,0 20,-41 -6,-12 60,-100 84,14 151,19 -6,68 3,44 -15,35 21,69 64,-37 33,-8 67,10 44,-43 11,0 11,-2 40,-76 2,-27 -15,-27 -15,3 -16,-20 -52,-24 -12,-11 -7,-30 -3,-54 -11,-25 -49,-58 -13,-31 -32,-6 -31,8 -27,-4 -8,15 -23,0 -20,32 -25,-7 -27,14 -28,-5 -14,-13 -35,-8 -4,-23 -48,-2 6,-15 -42,-15 -43,27 -30,30 -43,1 -8,23 6,26 -14,30 23,35 -2,31 31,39 -11,29 -17,3 -38,49 3,59
+마포구|2052,1741 -15,-14 32,-21 150,-67 59,-14 25,-20 -15,-23 -1,-22 103,-37 41,13 161,11 16,-8 28,22 16,-25 -14,-11 7,-38 15,-18 -20,-11 -17,-23 -17,-8 -13,-37 -59,-55 -62,-14 -15,-55 -89,68 -55,8 -230,50 -55,21 -110,61 -118,77 -116,80 -79,37 -10,15 3,35 1,10 39,3 18,8 21,-12 24,19 27,4 52,18 12,29 -4,16 23,25 13,30 19,13 72,-61 38,-26 21,-7 28,-32 35,-24 15,10
+서대문구|2525,2051 23,-13 8,-20 -8,-42 14,-18 30,-3 -8,-31 20,-37 1,-15 -17,-53 30,-22 -39,-18 -22,-18 130,-130 30,-39 -27,-7 -33,-20 -21,-4 -28,-22 -16,8 -161,-11 -41,-13 -103,37 1,22 15,23 -25,20 -59,14 -150,67 -32,21 15,14 94,91 37,-4 -4,-25 65,9 16,32 22,0 20,12 -2,21 10,23 48,36 70,23 8,44 9,17 25,0 22,31 33,0
+은평구|2739,2295 -25,-21 -98,-17 -27,-31 -46,-6 -4,-32 -11,-27 -13,-12 10,-16 6,-40 -12,-33 6,-9 -33,0 -22,-31 -25,0 -9,-17 -8,-44 -70,-23 -48,-36 -10,-23 2,-21 -20,-12 -22,0 -16,-32 -65,-9 4,25 -37,4 -94,-91 -15,-10 -35,24 -28,32 -21,7 -38,26 -72,61 29,29 22,0 -19,-27 19,-25 41,-1 18,7 38,-6 28,13 -8,28 29,24 -8,22 4,21 -12,38 18,6 -2,62 -10,28 25,60 17,5 22,26 -9,21 23,22 4,22 -26,41 44,34 -7,28 15,23 8,33 -49,20 7,12 56,-28 74,9 41,19 35,25 56,6 25,13 34,47 32,16 37,7 4,-15 35,-24 32,3 24,-26 8,-35 25,-9 20,-48 23,-4 44,-44 0,-22 30,-42
+노원구|4078,2180 -42,-10 -17,-17 -36,-10 -70,27 -33,5 -47,-12 -98,-35 -34,0 -28,-14 -32,2 -78,58 -42,42 -21,25 -64,44 24,21 11,35 52,79 47,-40 10,52 -16,49 -2,49 -25,48 -3,31 -25,54 3,40 14,43 14,74 -11,22 38,23 22,3 48,-8 35,11 43,45 35,1 45,19 44,0 25,-24 19,-37 88,-11 13,-34 -36,-42 -9,-24 18,-26 9,-31 11,-7 3,-26 -18,-39 23,-44 -6,-24 -94,-40 65,-6 12,-21 -18,-29 25,-43 33,-5 25,6 74,-10 40,-45 4,-50 -14,-46 -57,-37 0,-17 -18,-23 22,-21
+도봉구|3529,2842 11,-22 -14,-74 -14,-43 -3,-40 25,-54 3,-31 25,-48 2,-49 16,-49 -10,-52 -47,40 -52,-79 -11,-35 -24,-21 -30,26 -15,29 -25,11 -18,37 -53,35 -29,24 -43,16 -46,0 -24,14 -6,17 13,68 13,26 5,51 28,33 -19,27 -27,27 -20,39 -33,4 -3,50 6,25 -8,19 8,56 31,36 24,0 15,28 34,3 28,-18 28,-1 32,11 11,-16 5,-28 15,-33 12,-11 34,4 59,32 13,-16 26,-14 34,16 18,-70
+강북구|3104,2819 3,-50 33,-4 20,-39 27,-27 19,-27 -28,-33 -5,-51 -13,-26 -13,-68 6,-17 24,-14 46,0 43,-16 29,-24 53,-35 18,-37 25,-11 15,-29 30,-26 64,-44 21,-25 -32,-19 -28,-38 -41,-31 -31,-31 -64,-34 -2,32 -38,4 -42,-14 -29,25 -45,18 -41,9 -22,20 -10,25 4,29 -79,19 -34,33 -26,9 -8,20 -19,0 -57,35 -10,11 16,36 -29,34 17,24 -13,38 -25,25 -16,26 4,17 50,27 32,45 46,12 9,29 4,43 -11,54 -13,19 22,8 40,35 57,13 47,-4
+성북구|2772,2286 22,21 42,12 31,19 10,-11 57,-35 19,0 8,-20 26,-9 34,-33 79,-19 -4,-29 10,-25 22,-20 41,-9 45,-18 29,-25 42,14 38,-4 2,-32 64,34 31,31 41,31 28,38 32,19 42,-42 78,-58 32,-2 28,14 34,0 3,-88 -12,25 -19,0 1,-24 -33,-14 -33,-4 -29,-41 -18,5 -54,-15 -17,11 -26,-48 -37,0 -34,-11 -15,-39 -27,-14 -73,-75 -59,-44 -13,9 -36,-3 -19,32 -17,4 -59,-17 -18,16 -1,32 -10,16 -35,22 -15,33 -53,-2 -12,-9 -30,1 -49,11 -26,14 -19,20 -4,33 33,2 28,18 -18,59 11,35 -3,41 -39,20 -19,61 -17,18 3,46 -28,-3 -16,25
+중랑구|3735,2128 98,35 47,12 33,-5 70,-27 36,10 17,17 42,10 57,-1 57,-29 -4,-16 9,-45 -9,-28 16,-13 -3,-30 -42,-46 3,-10 43,-40 -6,-10 -44,-7 -29,-41 -12,-45 -78,-9 13,-20 -1,-35 -16,-26 -2,-21 -14,-11 -83,-29 -78,18 -48,5 -4,61 -12,34 -58,74 -18,74 7,20 24,29 2,17 -10,40 -3,88
+동대문구|3253,1752 59,44 73,75 27,14 15,39 34,11 37,0 26,48 17,-11 54,15 18,-5 29,41 33,4 33,14 -1,24 19,0 12,-25 10,-40 -2,-17 -24,-29 -7,-20 18,-74 58,-74 12,-34 4,-61 -65,-119 -13,6 -114,16 -12,5 -102,77 -58,26 -43,-1 -52,-26 -30,-4 -63,18 -2,63
+광진구|3807,1691 48,-5 78,-18 83,29 14,11 33,-27 -8,-12 -14,-73 -8,-24 94,-2 25,5 8,-17 0,-53 -18,-58 -25,-40 -69,-95 -39,-64 -65,-8 -80,-24 -67,-8 -47,1 -59,14 -104,40 103,181 68,122 -16,6 65,119
+성동구|3255,1689 63,-18 30,4 52,26 43,1 58,-26 102,-77 12,-5 114,-16 13,-6 16,-6 -68,-122 -103,-181 -75,35 -22,16 -9,-17 -161,64 -50,-13 -40,-25 -61,38 -53,7 -12,23 3,21 10,41 21,4 51,49 6,26 22,15 33,4 8,33 26,18 4,20 -31,2 -2,65
+용산구|3107,1412 -3,-21 12,-23 53,-7 61,-38 -90,-73 -38,-30 -20,-32 -24,-19 -57,-30 -86,-40 -20,10 -49,-2 -24,-14 -155,7 -72,25 -40,22 -30,25 -25,36 -12,34 -31,24 15,55 62,14 59,55 13,37 17,8 17,23 20,11 -15,18 33,26 65,-2 43,-8 7,19 33,-16 32,-4 17,7 24,-22 25,-1 50,-42 32,27 42,-3 15,8 6,-42 25,-24 13,2
+중구|3255,1689 2,-65 31,-2 -4,-20 -26,-18 -8,-33 -33,-4 -22,-15 -6,-26 -51,-49 -21,-4 -10,-41 -13,-2 -25,24 -6,42 -15,-8 -42,3 -32,-27 -50,42 -25,1 -24,22 -17,-7 -32,4 -33,16 -7,-19 -43,8 -65,2 -33,-26 -7,38 14,11 -16,25 21,4 33,20 27,7 -30,39 24,23 39,10 49,1 111,-12 78,6 49,9 142,2 46,19 30,0
+종로구|2739,2295 33,-9 16,-25 28,3 -3,-46 17,-18 19,-61 39,-20 3,-41 -11,-35 18,-59 -28,-18 -33,-2 4,-33 19,-20 26,-14 49,-11 30,-1 12,9 53,2 15,-33 35,-22 10,-16 1,-32 18,-16 59,17 17,-4 19,-32 36,3 13,-9 2,-63 -30,0 -46,-19 -142,-2 -49,-9 -78,-6 -111,12 -49,-1 -39,-10 -24,-23 -130,130 22,18 39,18 -30,22 17,53 -1,15 -20,37 8,31 -30,3 -14,18 8,42 -8,20 -23,13 -6,9 12,33 -6,40 -10,16 13,12 11,27 4,32 46,6 27,31 98,17 25,21`;
+const POLY={},CEN={};
+GEO.split('\n').forEach(line=>{const[g,s]=line.split('|');let X=0,Y=0;const pts=s.split(' ').map(t=>{const[a,b]=t.split(',').map(Number);X+=a;Y+=b;return P(37.4+Y/1e4,126.7+X/1e4)});
+  POLY[g]=pts;let A=0,cx=0,cz=0;pts.forEach((p,i)=>{const q=pts[(i+1)%pts.length],c=p[0]*q[1]-q[0]*p[1];A+=c;cx+=(p[0]+q[0])*c;cz+=(p[1]+q[1])*c});CEN[g]=[cx/(3*A),cz/(3*A)]});
+const count=g=>V.filter(v=>v.g===g).length;
+const st={gu:null,cats:new Set(Object.keys(CAT)),q:'',focus:null};
+$('#stN').textContent=V.length;
+
+/* ---------- 목록 ---------- */
+const guSel=$('#gu');
+guSel.innerHTML=`<option value="">서울 전체 (${V.length}곳)</option>`+Object.keys(GU).sort((a,b)=>a.localeCompare(b,'ko')).map(g=>`<option value="${esc(g)}">${esc(g)} (${count(g)})</option>`).join('');
+$('#cats').innerHTML=Object.entries(CAT).map(([k,o])=>`<button type="button" class="cat" data-c="${k}" style="--c:${o.c}" aria-pressed="true"><i class="dot"></i>${esc(o.t)}</button>`).join('');
+const shown=()=>V.filter(v=>(!st.gu||v.g===st.gu)&&st.cats.has(v.c)&&(!st.q||(v.n+v.a).includes(st.q)));
+const nearest=g=>{const[a,b]=CEN[g];return Object.keys(GU).filter(k=>k!==g&&count(k)).map(k=>{const[x,z]=CEN[k];return[k,Math.hypot(x-a,z-b)]}).sort((p,q)=>p[1]-q[1]).slice(0,2).map(p=>p[0])};
+function renderList(){
+  const L=shown(),el=$('#list');
+  $('#sum').textContent=`${st.gu||'서울 전체'} · ${L.length}곳`+(st.q?` · “${st.q}” 검색`:'');
+  if(!L.length){
+    const near=st.gu&&!count(st.gu)?nearest(st.gu):[];
+    el.innerHTML=`<li class="empty">${st.gu&&!count(st.gu)?`${esc(st.gu)}에는 아직 룸이 확인된 곳이 없어요.<br>가까운 구를 볼까요?<br>`+near.map(g=>`<button type="button" class="btn" data-go="${esc(g)}">${esc(g)} (${count(g)})</button>`).join(''):'조건에 맞는 곳이 없어요. 필터나 검색어를 바꿔 보세요.'}</li>`;
+    return;
+  }
+  el.innerHTML=L.map(v=>`<li class="card${st.focus===v.i?' act':''}" data-i="${v.i}" style="--c:${CAT[v.c].c}">
+    <button type="button" class="hit" data-i="${v.i}" aria-label="${esc(v.n)} 지도에서 보기">
+      <span class="meta"><span class="k">${esc(CAT[v.c].t)}</span><span>${esc(v.g)}</span></span>
+      <h3>${esc(v.n)}</h3><span class="cap">${esc(v.cap)}</span>
+      <p class="addr">${esc(v.a)}</p></button>
+    <p class="note">${esc(v.note)}</p>
+    <div class="links"><a href="https://map.naver.com/p/search/${encodeURIComponent(v.n.replace(/\s*\(.*?\)/,'')+' '+v.g)}" target="_blank" rel="noopener">네이버 지도 ↗</a><a href="${esc(v.src)}" target="_blank" rel="noopener">출처 ↗</a></div></li>`).join('');
+}
+$('#list').addEventListener('click',e=>{
+  const go=e.target.closest('[data-go]');if(go){selectGu(go.dataset.go);return}
+  const h=e.target.closest('.hit');if(h)focusVenue(V[+h.dataset.i]);
+});
+guSel.addEventListener('change',()=>guSel.value?selectGu(guSel.value):reset());
+$('#cats').addEventListener('click',e=>{const b=e.target.closest('.cat');if(!b)return;const c=b.dataset.c;
+  if(st.cats.has(c)&&st.cats.size>1)st.cats.delete(c);else st.cats.add(c);
+  document.querySelectorAll('.cat').forEach(x=>x.setAttribute('aria-pressed',st.cats.has(x.dataset.c)));refresh()});
+$('#q').addEventListener('input',e=>{st.q=e.target.value.trim();refresh()});
+$('#reset').addEventListener('click',()=>reset());
+
+/* ---------- 3D 지도 ---------- */
+const wrap=$('#mapwrap'),cv=$('#cv'),labels=$('#labels'),tip=$('#tip');
+const TH=.32;let R=null,scene,cam,ray,mouse,plate,river,hemi,sun;const tiles={},pins=[],lbs={};
+const cs={tx:0,tz:1,r:54,phi:.92,th:0};let tw=null,idle=!RM,t0=performance.now();
+const PAL={light:{plate:'#dcd7cb',edge:'#8f897d',tile:'#ffffff',tileDim:'#efece6',river:'#8ec5e6',sel:'#16171a'},dark:{plate:'#202228',edge:'#7a808c',tile:'#3a3e47',tileDim:'#2a2d33',river:'#1d4f6e',sel:'#f1f1f2'}};
+const isDark=()=>{const t=document.documentElement.dataset.theme;return t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)};
+let pal=PAL.light;
+const REG=[['도심권',345,['종로구','중구','용산구']],['동북권',100,['성동구','광진구','동대문구','중랑구','성북구','강북구','도봉구','노원구']],['서북권',205,['은평구','서대문구','마포구']],['서남권',28,['양천구','강서구','구로구','금천구','영등포구','동작구','관악구']],['동남권',172,['서초구','강남구','송파구','강동구']]];
+const GREG={};REG.forEach(([nm,h,gs])=>gs.forEach((g,i)=>GREG[g]={nm,h,i}));
+function guCol(g,dark){const r=GREG[g]||{h:0,i:0},c=new THREE.Color(),v=[0,1,-1,.5][r.i%4],hh=((r.h+[0,14,-14,26][r.i%4])%360+360)%360/360;
+  return dark?c.setHSL(hh,.4,.34+v*.07):c.setHSL(hh,.66,.76+v*.07)}
+const regHex=(h,dark)=>`hsl(${h} ${dark?34:62}% ${dark?40:72}%)`;
+const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+const back=t=>{const c=1.70158;return 1+(c+1)*Math.pow(t-1,3)+c*Math.pow(t-1,2)};
+function initGL(){
+  if(!window.THREE)throw 0;
+  R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+  R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+  scene=new THREE.Scene();cam=new THREE.PerspectiveCamera(38,1,.5,400);
+  hemi=new THREE.HemisphereLight(0xffffff,0x888888,.75);scene.add(hemi);
+  sun=new THREE.DirectionalLight(0xffffff,.8);sun.position.set(-18,30,14);sun.castShadow=true;
+  sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-26,right:26,top:26,bottom:-26,near:1,far:90});sun.shadow.camera.updateProjectionMatrix();scene.add(sun);
+  plate=new THREE.Mesh(new THREE.CylinderGeometry(23.5,24,.6,80),new THREE.MeshStandardMaterial({roughness:.95}));
+  plate.position.y=-.3;plate.receiveShadow=true;scene.add(plate);
+  const pts=[[37.597,126.79],[37.583,126.83],[37.5683,126.8595],[37.5631,126.8684],[37.5551,126.8800],[37.5474,126.8918],[37.5413,126.9028],[37.5392,126.9083],[37.5342,126.9313],[37.5334,126.9368],[37.5266,126.9457],[37.5208,126.9500],[37.5147,126.9555],[37.5100,126.9667],[37.5093,126.9822],[37.5109,126.9895],[37.5139,127.0001],[37.5188,127.0082],[37.5250,127.0140],[37.5323,127.0230],[37.5361,127.0320],[37.5297,127.0481],[37.5263,127.0587],[37.5223,127.0691],[37.5208,127.0797],[37.5216,127.0864],[37.5240,127.0944],[37.5312,127.1048],[37.5407,127.1117],[37.5575,127.1152],[37.5650,127.1300],[37.5730,127.1500],[37.5850,127.1850]].map(p=>P(...p));
+  const L=[],Rr=[];pts.forEach((p,i)=>{const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)];let dx=b[0]-a[0],dz=b[1]-a[1];const m=Math.hypot(dx,dz);dx/=m;dz/=m;const w=.42;L.push([p[0]-dz*w,p[1]+dx*w]);Rr.push([p[0]+dz*w,p[1]-dx*w])});
+  const sh=new THREE.Shape();const poly=L.concat(Rr.reverse());poly.forEach((p,i)=>i?sh.lineTo(p[0],-p[1]):sh.moveTo(p[0],-p[1]));
+  river=new THREE.Mesh(new THREE.ShapeGeometry(sh),new THREE.MeshStandardMaterial({roughness:.35,metalness:.1}));
+  river.rotation.x=-Math.PI/2;river.position.y=TH+.012;river.renderOrder=2;river.receiveShadow=true;scene.add(river);
+  for(const g in POLY){const n=count(g),[cx,cz]=CEN[g],sh2=new THREE.Shape();
+    POLY[g].forEach((p,i)=>{const x=cx+(p[0]-cx)*.975,y=-(cz+(p[1]-cz)*.975);i?sh2.lineTo(x,y):sh2.moveTo(x,y)});
+    const m=new THREE.Mesh(new THREE.ExtrudeGeometry(sh2,{depth:TH,bevelEnabled:false}),[new THREE.MeshStandardMaterial({roughness:.8}),new THREE.MeshStandardMaterial({roughness:.9})]);
+    m.rotation.x=-Math.PI/2;m.castShadow=m.receiveShadow=true;m.userData={g,h:TH,lift:0,cx,cz};m.scale.z=RM?1:.01;
+    const lp=POLY[g].map(p=>new THREE.Vector3(cx+(p[0]-cx)*.975,-(cz+(p[1]-cz)*.975),TH+.004));
+    const ln=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(lp),new THREE.LineBasicMaterial({}));m.add(ln);m.userData.line=ln;
+    scene.add(m);tiles[g]=m;
+    const d=document.createElement('div');d.className='lb';d.innerHTML=`<b></b>${esc(g)}<i>${n}</i>`;labels.appendChild(d);lbs[g]=d;}
+  const stickG=new THREE.CylinderGeometry(.035,.035,1.8,6),headG=new THREE.SphereGeometry(.21,18,12);
+  V.forEach(v=>{const[x,z]=P(v.lat,v.lng),grp=new THREE.Group(),mat=new THREE.MeshStandardMaterial({color:CAT[v.c].c,roughness:.4,emissive:CAT[v.c].c,emissiveIntensity:0});
+    const s=new THREE.Mesh(stickG,mat);s.position.y=.9;const hd=new THREE.Mesh(headG,mat);hd.position.y=1.95;hd.userData={v};s.castShadow=hd.castShadow=true;
+    grp.add(s,hd);grp.position.set(x,RM?0:9,z);grp.userData={v,mat,head:hd,delay:300+Math.hypot(x,z)*45};scene.add(grp);pins.push(grp)});
+  ray=new THREE.Raycaster();mouse=new THREE.Vector2();
+  applyTheme();
+  new ResizeObserver(size).observe(wrap);size();
+  new MutationObserver(applyTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyTheme);
+  bindPointer();requestAnimationFrame(loop);
+}
+function applyTheme(){pal=isDark()?PAL.dark:PAL.light;if(!R)return;
+  plate.material.color.set(pal.plate);river.material.color.set(pal.river);hemi.intensity=isDark()?.55:.75;paintTiles()}
+function paintTiles(){const dk=isDark(),dim=new THREE.Color(pal.tileDim);
+  for(const g in tiles){const t=tiles[g],[top,side]=t.material,base=guCol(g,dk),c=base.clone();
+    if(st.gu===g)c.offsetHSL(0,.12,dk?.1:-.08);else if(st.gu)c.lerp(dim,.38);else if(!count(g))c.lerp(dim,.45);
+    top.color.copy(c);side.color.copy(c).multiplyScalar(dk?.7:.8);
+    top.emissive.copy(st.gu===g?base:new THREE.Color(0));top.emissiveIntensity=st.gu===g?(dk?.25:.12):0;
+    t.userData.line.material.color.set(st.gu===g?pal.sel:(dk?'#aab0bb':'#5f5a52'));
+    const r=GREG[g];if(r&&lbs[g])lbs[g].style.setProperty('--rc',regHex(r.h,dk))}
+  document.querySelectorAll('.legend [data-h]').forEach(e=>e.style.setProperty('--c',regHex(+e.dataset.h,dk)))}
+function size(){const w=wrap.clientWidth,h=wrap.clientHeight;if(!w||!h)return;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();
+  if(!tw&&!st.gu&&st.focus==null)cs.r=w<560?64:54}
+function placeCam(){const{tx,tz,r,phi,th}=cs;cam.position.set(tx+r*Math.sin(phi)*Math.sin(th),r*Math.cos(phi),tz+r*Math.sin(phi)*Math.cos(th));cam.lookAt(tx,0,tz)}
+function fly(goal,ms=950){if(!R)return;idle=false;const from={...cs};const d=RM?0:ms,s=performance.now();
+  let dth=(goal.th??cs.th)-from.th;dth=Math.atan2(Math.sin(dth),Math.cos(dth));
+  tw=t=>{const k=d?Math.min(1,(t-s)/d):1,e=ease(k);for(const key of['tx','tz','r','phi'])if(goal[key]!=null)cs[key]=from[key]+(goal[key]-from[key])*e;cs.th=from.th+dth*e;if(k>=1)tw=null}}
+function selectGu(g){st.gu=g;st.focus=null;guSel.value=g;const[x,z]=CEN[g];fly({tx:x,tz:z+.6,r:wrap.clientWidth<560?26:21,phi:.82});refresh()}
+function focusVenue(v){if(st.gu!==v.g){st.gu=v.g;guSel.value=v.g}st.focus=v.i;const[x,z]=P(v.lat,v.lng);fly({tx:x,tz:z,r:12,phi:.78});refresh();
+  const c=document.querySelector(`.card[data-i="${v.i}"]`);if(c)c.scrollIntoView({block:'nearest',behavior:RM?'auto':'smooth'})}
+function reset(){st.gu=null;st.focus=null;guSel.value='';fly({tx:0,tz:1,r:wrap.clientWidth<560?64:54,phi:.92,th:0});refresh()}
+function refresh(){renderList();if(!R)return;paintTiles();const S=new Set(shown().map(v=>v.i));
+  pins.forEach(p=>{const v=p.userData.v;p.visible=S.has(v.i);p.userData.mat.emissiveIntensity=st.focus===v.i?.55:0;p.userData.head.scale.setScalar(st.focus===v.i?1.7:1)})}
+function pick(cx,cy){const b=cv.getBoundingClientRect();mouse.set((cx-b.left)/b.width*2-1,-(cy-b.top)/b.height*2+1);ray.setFromCamera(mouse,cam);
+  const hp=ray.intersectObjects(pins.filter(p=>p.visible).map(p=>p.userData.head));if(hp.length)return{v:hp[0].object.userData.v};
+  const ht=ray.intersectObjects(Object.values(tiles));return ht.length?{g:ht[0].object.userData.g}:null}
+function bindPointer(){const pts=new Map();let moved=0,pinch=0;
+  cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);moved=0;idle=false;tw=null;
+    if(pts.size===2){const[a,b]=[...pts.values()];pinch=Math.hypot(a[0]-b[0],a[1]-b[1])}});
+  cv.addEventListener('pointermove',e=>{
+    if(!pts.has(e.pointerId)){const h=pick(e.clientX,e.clientY);cv.classList.toggle('hov',!!h);
+      if(h&&h.v){const b=wrap.getBoundingClientRect();tip.textContent=h.v.n;tip.style.left=e.clientX-b.left+'px';tip.style.top=e.clientY-b.top+'px';tip.style.opacity=1}else tip.style.opacity=0;return}
+    const p=pts.get(e.pointerId),dx=e.clientX-p[0],dy=e.clientY-p[1];pts.set(e.pointerId,[e.clientX,e.clientY]);moved+=Math.abs(dx)+Math.abs(dy);
+    if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)cs.r=Math.min(75,Math.max(9,cs.r*pinch/d));pinch=d;return}
+    cv.classList.add('drag');tip.style.opacity=0;cs.th-=dx*.006;cs.phi=Math.min(1.32,Math.max(.32,cs.phi-dy*.005))});
+  const up=e=>{if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);cv.classList.remove('drag');if(pts.size<2)pinch=0;
+    if(moved<6&&!pts.size){const h=pick(e.clientX,e.clientY);if(h&&h.v)focusVenue(h.v);else if(h&&h.g)h.g===st.gu&&st.focus==null?reset():selectGu(h.g)}};
+  cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+  cv.addEventListener('pointerleave',()=>{tip.style.opacity=0});
+  cv.addEventListener('wheel',e=>{e.preventDefault();idle=false;tw=null;cs.r=Math.min(75,Math.max(9,cs.r*(1+e.deltaY*.0012)))},{passive:false});
+}
+const V3=window.THREE?new THREE.Vector3():null;
+function loop(t){requestAnimationFrame(loop);const el=t-t0;
+  if(tw)tw(t);else if(idle)cs.th+=.00045*16;
+  for(const g in tiles){const m=tiles[g],u=m.userData;if(!RM&&!u.grown){const k=Math.min(1,Math.max(0,(el-Math.hypot(u.cx,u.cz)*40)/700));m.scale.z=Math.max(.01,back(k));if(k>=1){m.scale.z=1;u.grown=1}}
+    const goal=st.gu===g?.3:0;u.lift+=(goal-u.lift)*.12;m.position.y=u.lift}
+  pins.forEach(p=>{const u=p.userData;if(!RM&&!u.done){const k=Math.min(1,Math.max(0,(el-u.delay)/650));p.position.y=9*Math.pow(1-k,3);if(k>=1){p.position.y=0;u.done=1}}});
+  placeCam();R.render(scene,cam);
+  const W=wrap.clientWidth,H=wrap.clientHeight;
+  for(const g in tiles){const m=tiles[g],d=lbs[g];V3.set(m.userData.cx,m.position.y+TH*m.scale.z+.3,m.userData.cz).project(cam);
+    if(V3.z>1||Math.abs(V3.x)>1.1||Math.abs(V3.y)>1.1){d.style.display='none';continue}d.style.display='';
+    d.style.transform=`translate(${(V3.x+1)/2*W}px,${(1-V3.y)/2*H}px) translate(-50%,-100%)`;
+    d.classList.toggle('on',st.gu===g);d.classList.toggle('dim',!!st.gu&&st.gu!==g&&cs.r<35)}
+}
+try{initGL()}catch(err){R=null;cv.remove();const n=document.createElement('div');n.className='nogl';n.textContent='이 기기에서는 3D 지도를 띄울 수 없어요. 오른쪽(아래) 목록에서 장소를 확인하세요.';wrap.appendChild(n);labels.remove()}
+refresh();
+}
+</script>
+</body>
+</html>
